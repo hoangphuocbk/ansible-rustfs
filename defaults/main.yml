@@ -200,7 +200,7 @@ rustfs_volumes:
 # Data directories to create on each node (must match the volume notation
 # above). These are expected to be separate XFS-formatted disks mounted in
 # JBOD mode - the role only creates the directories, it does not format disks.
-# See the "Disk preparation" section of the README for a formatting guide.
+# See docs/operations.md#disk-preparation for a formatting guide.
 rustfs_make_datadirs: true
 rustfs_datadirs:
   - /data/rustfs0

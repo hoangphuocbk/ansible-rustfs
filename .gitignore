@@ -5,3 +5,6 @@
 __pycache__/
 *.pyc
 .ansible/
+
+# Generated test inventory (contains host-specific addresses and users)
+tests/inventory/hosts.yml

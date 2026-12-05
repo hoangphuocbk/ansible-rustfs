@@ -41,8 +41,8 @@
     rustfs_group: rustfs-user
 
     # ---- listeners --------------------------------------------------------
-    # Vagrant host-only NIC used for S3/console and cluster traffic.
-    rustfs_bind_interface: eth1
+    # Lima shared-network NIC used for S3/console and cluster traffic.
+    rustfs_bind_interface: lima0
     rustfs_bind_address: >-
       {{ ansible_facts[rustfs_bind_interface]['ipv4']['address'] }}
     rustfs_address: "{{ rustfs_bind_address }}:{{ rustfs_api_port }}"
