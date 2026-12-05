@@ -26,6 +26,8 @@ Role hardening and simplification, plus the 1.0.7 version bump.
 - `.ansible-lint` (production profile), `.yamllint`, `.pre-commit-config.yaml`,
   `.github/workflows/ci.yml` and README sections for idempotency, check mode
   and rollback.
+- `tests/cleanup_lima_vms.sh` to stop/delete the Lima test nodes and remove the
+  generated inventory.
 
 ### Changed
 
