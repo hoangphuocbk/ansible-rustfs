@@ -144,16 +144,19 @@ hosts. Two documented exceptions:
    Rolling back across a format change is not supported by upstream. Since
    1.0.7 the scanner persists per-bucket progress and usage snapshots: keep
    that state intact, and settle or preserve any pending delete transactions
-   before downgrading (see [Upgrading to 1.0.7](#upgrading-to-107)).
+   before downgrading. RustFS 1.1.0 also writes per-object erasure layout
+   markers (block-size hints and bounded bitrot frames) that 1.0.7 cannot
+   read: stop writing them and rewrite or export affected objects before
+   returning to 1.0.7 (see [Upgrading to 1.1.0](#upgrading-to-110)).
 
 ## Air-gapped deployment
 
 1. On a machine with internet access, download, verify and extract the binary:
    ```
-   wget https://github.com/rustfs/rustfs/releases/download/1.0.7/rustfs-linux-x86_64-gnu-v1.0.7.zip
-   wget https://github.com/rustfs/rustfs/releases/download/1.0.7/SHA256SUMS
+   wget https://github.com/rustfs/rustfs/releases/download/1.1.0/rustfs-linux-x86_64-gnu-v1.1.0.zip
+   wget https://github.com/rustfs/rustfs/releases/download/1.1.0/SHA256SUMS
    sha256sum -c --ignore-missing SHA256SUMS
-   unzip rustfs-linux-x86_64-gnu-v1.0.7.zip   # produces ./rustfs
+   unzip rustfs-linux-x86_64-gnu-v1.1.0.zip   # produces ./rustfs
    ```
 2. Copy the extracted `rustfs` binary to the Ansible **control node** at
    `{{ rustfs_download_local_dir }}/rustfs` (default `~/.cache/rustfs/rustfs`;
@@ -163,16 +166,50 @@ hosts. Two documented exceptions:
    the targets or control node. Checksum verification only applies to online
    downloads, so verify the archive manually as shown above.
 
-## Upgrading to 1.0.7
+## Upgrading to 1.1.0
 
 > **Note:** RustFS forbids rolling restarts. Run the play against the whole
 > cluster at once (no `serial`) so every node restarts together.
 
+- **Breaking layout check:** RustFS 1.1.0 refuses to start when storage pools
+  use different erasure set widths (drives per set). In the upstream 1.0.7
+  upgrade test, a pool with four drives per set and another with six failed
+  startup validation. Check every pool before upgrading and stay on 1.0.7 if
+  the widths differ.
 - Complete the upgrade on **every** node before adding or removing pools, or
   before retrying a decommission operation.
 - The security checklist mentions rolling restarts, but RustFS distributed
   clusters require all nodes to restart together; follow the release-specific
   upgrade notes.
+- The role now enables the 1.1.0 performance defaults:
+  `rustfs_capacity_use_mount_usage`, `rustfs_ec_block_size_hint_enable` and
+  `rustfs_ec_block_size_hint_fleet_confirmed`,
+  `rustfs_ec_read_quantum_enable` and
+  `rustfs_ec_read_quantum_fleet_confirmed`,
+  `rustfs_object_etag_md5_offload_min_bytes` (8 MiB) and
+  `rustfs_internode_rpc_inline_data_binary`. The block-size hint and
+  read-quantum gates require every node to run 1.1.0 and are not compatible
+  with a mixed 1.0.7/1.1.0 fleet. Objects written with these markers stay
+  unreadable to 1.0.7 readers even after the write gates are disabled, so
+  rewrite or export them before downgrading.
+- `rustfs_capacity_use_mount_usage` assumes each `rustfs_datadirs` entry is its
+  own filesystem (the disk guide above). Set it to false if directories share
+  a mount.
+- `rustfs_internode_rpc_inline_data_binary` takes effect only after a peer
+  proves support and falls back to dual-write otherwise. Keep it off behind an
+  L7 proxy that can route one HTTP/2 connection to different backends.
+- The opt-in 1.1.0 settings - `rustfs_erasure_shard_bytes`, delete-log group
+  commit, scanner read-only handoff, SSE-KMS Bucket Keys, msgpack-only
+  internode RPCs, object data cache fill-on-PUT and lockless cache buckets -
+  remain off by default. Enable them only after reading the upstream
+  preconditions and plan their exit procedure: disable and drain the delete
+  log before downgrading, disable scanner handoff and clear receipts before
+  rolling back, and keep SSE-KMS Bucket Key objects away from older readers
+  and MinIO targets.
+- 1.1.0 also enables several faster defaults the role does not set explicitly:
+  internode channel isolation, four isolated bulk channels, larger HTTP/2
+  receive windows, listing directory/object caches, automatic fsync worker
+  sizing and the new listing/read-path optimizations.
 - 1.0.7 persists per-bucket scanner progress, usage snapshots and inventory
   coverage across restarts and leader handoffs. Keep the scanner state intact.
   A partial sweep written by an older release (including 1.0.6) may resume as
@@ -192,12 +229,13 @@ hosts. Two documented exceptions:
   mount, set `rustfs_heal_replacement_mount_roots` to the canonical mount
   paths on that node (colon-separated, no trailing slashes). This disables the
   unsafe directory-backed heal fallback.
-- **Coming from 1.0.5 or earlier:** finish the upgrade on every node before
-  adding or removing pools, or retrying a decommission. Retry DELETE requests
-  that return HTTP 503 while old and new nodes coexist; the mixed-version
-  behavior is resolved once every node runs 1.0.7. Startup readiness also
-  waits for a strict majority of each erasure set's peers to re-admit the node
-  (fails open when peers are unreachable or still old). The unit's
-  `TimeoutStartSec` is 300s to cover the default 120s budget; keep
-  `rustfs_startup_readiness_max_wait_seconds` below that value, or disable the
-  gate with `rustfs_startup_peer_readmission_enable: false`.
+- **Coming from 1.0.7 or earlier:** the 1.0.7 scanner, delete-transaction and
+  heal-mount notes above still apply. For 1.0.5 or earlier, finish the
+  upgrade on every node before adding or removing pools, or retrying a
+  decommission. Retry DELETE requests that return HTTP 503 while old and new
+  nodes coexist; the mixed-version behavior is resolved once every node runs
+  1.1.0. Startup readiness also waits for a strict majority of each erasure
+  set's peers to re-admit the node (fails open when peers are unreachable or
+  still old). The unit's `TimeoutStartSec` is 300s to cover the default 120s
+  budget; keep `rustfs_startup_readiness_max_wait_seconds` below that value,
+  or disable the gate with `rustfs_startup_peer_readmission_enable: false`.

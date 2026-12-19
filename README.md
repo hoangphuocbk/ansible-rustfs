@@ -1,9 +1,10 @@
 # RustFS Installation
 
-Installs [RustFS](https://rustfs.com) 1.0.7 - a high-performance, S3-compatible,
+Installs [RustFS](https://rustfs.com) 1.1.0 - a high-performance, S3-compatible,
 distributed object storage server - on Ubuntu 24.04 virtual machines, managed
 by `systemd`. Supports air-gapped deployments, applies OS kernel tuning, installs
-the required standard tools and enables the opt-in `io_uring` read backend.
+the required standard tools and enables the opt-in `io_uring` read backend plus
+the RustFS 1.1.0 performance defaults (see [Configuration](docs/configuration.md)).
 
 ## Requirements
 
@@ -71,6 +72,11 @@ ansible-playbook -i inventory/hosts.yml deploy-rustfs.yml
 > **Note:** RustFS forbids rolling restarts. Run the play against the whole
 > cluster at once (no `serial`) so every node restarts together. Use `--limit`
 > only when adding a new storage pool.
+>
+> **Upgrading to 1.1.0:** every storage pool must use the same erasure set
+> width. RustFS 1.1.0 refuses to start when pools have different drives-per-set
+> widths (for example four and six). Check the layout before upgrading; stay on
+> 1.0.7 if the pools differ. See [Upgrading to 1.1.0](docs/operations.md#upgrading-to-110).
 
 ## Documentation
 

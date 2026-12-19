@@ -4,6 +4,105 @@ All notable changes to this role. Version numbers follow the upstream
 [RustFS releases](https://github.com/rustfs/rustfs/releases) tracked by
 `rustfs_version`; role-specific changes are called out explicitly.
 
+## 1.1.0 - 2026-12-19
+
+Upstream: [RustFS 1.1.0](https://github.com/rustfs/rustfs/releases/tag/1.1.0).
+
+Version bump, new 1.1.0 tuning variables, and performance defaults enabled
+where they are safe for a role-managed cluster.
+
+### Added
+
+- `rustfs_capacity_use_mount_usage` (`RUSTFS_CAPACITY_USE_MOUNT_USAGE`,
+  default `true`): use filesystem-reported usage on dedicated drive mounts
+  instead of walking directories.
+- `rustfs_ec_block_size_hint_enable` /
+  `rustfs_ec_block_size_hint_fleet_confirmed`
+  (`RUSTFS_EC_BLOCK_SIZE_HINT_*`, both default `true`): allow clients to
+  request 64 KiB-4 MiB erasure blocks with
+  `x-amz-meta-rustfs-ec-block-size-hint`.
+- `rustfs_ec_read_quantum_enable` /
+  `rustfs_ec_read_quantum_fleet_confirmed`
+  (`RUSTFS_EC_READ_QUANTUM_*`, both default `true`): write bounded bitrot
+  frames so small Range GETs read less shard data.
+- `rustfs_object_etag_md5_offload_min_bytes`
+  (`RUSTFS_OBJECT_ETAG_MD5_OFFLOAD_MIN_BYTES`, default `8388608`): offload
+  ETag MD5 hashing for bodies of at least 8 MiB; `0` keeps hashing inline.
+- `rustfs_internode_rpc_inline_data_binary`
+  (`RUSTFS_INTERNODE_RPC_INLINE_DATA_BINARY`, default `true`): omit the JSON
+  copy of inline `RenameData` payloads when the destination proves support.
+- `rustfs_erasure_shard_bytes` (`RUSTFS_ERASURE_SHARD_BYTES`, default `0`):
+  shard size for newly written objects; larger shards reduce stripes at the
+  cost of per-GET memory and small-range TTFB.
+- Automatic encode queue profile variables
+  (`RUSTFS_ERASURE_ENCODE_AUTO_STREAM_MIB_PER_SEC`, `..._BUFFER_MS`,
+  `..._PEAK_STREAMS`, `..._ADAPTIVE`), all unset/false by default.
+- Read-path overrides for the 1.1.0 defaults:
+  `rustfs_bitrot_verify_offload_min_bytes` (2 MiB),
+  `rustfs_object_mmap_read_max_inflight_bytes` (256 MiB) and
+  `rustfs_object_stream_read_ahead_bytes` (16 MiB); `null` keeps the upstream
+  default.
+- Opt-in 1.1.0 variables kept at the upstream default:
+  `rustfs_delete_log_enable` (group-committed deletes, Linux 5.8+),
+  `rustfs_fsync_workers_per_disk`, `rustfs_object_data_cache_fill_on_put`,
+  `rustfs_scanner_read_only_handoff`, `rustfs_sse_kms_bucket_keys_enable`, the
+  three `rustfs_internode_rpc_msgpack_*` convergence switches and
+  `rustfs_lockless_cache_buckets`.
+- The environment template renders every new option, and
+  `meta/argument_specs.yml` validates all of them.
+
+### Changed
+
+- `rustfs_version` and the test deployment now install **1.1.0** (gnu x86_64
+  zip) instead of 1.0.7.
+- Default-enabled performance settings: mount-usage capacity, EC block-size
+  hints, bounded bitrot read quantum, 8 MiB ETag-MD5 offload and inline-data
+  internode RPCs. The block-size hint and read-quantum gates rely on every node
+  running 1.1.0; disable the fleet confirmation while mixed-version nodes
+  remain, and rewrite or export affected objects before a downgrade to 1.0.7.
+- Documentation and the reference playbook cover the 1.1.0 variables and the
+  upgrade constraints.
+
+### Upstream 1.1.0 notable changes
+
+- **Upgrade blocker** - 1.1.0 refuses to start when storage pools use
+  different erasure set widths (drives per set).
+- **Read/write performance** - opt-in EC block-size hints and bounded bitrot
+  read quantum; larger erasure shards; configurable ETag-MD5 offload; parallel
+  shard hashing and coalesced shard writes; fewer syscalls in PUT, multipart,
+  copy and delete; listing directory/object caches; streaming and
+  multi-threaded listing conversions; sorted directory listing reuse;
+  fsync-lane sizing from the device queue, with experimental worker controls.
+- **Internode transport** - channel isolation and four bulk channels are now
+  defaults; larger HTTP/2 receive windows (4 MiB stream / 16 MiB connection);
+  bulk-channel tunables; msgpack-only convergence and inline-data binary RPCs;
+  NIXL and cuObject S3-over-RDMA transports (optional build features).
+- **Delete and durability** - delete-log group commit for recoverable deletes
+  (opt-in), file-sync durability tier, MRF diagnostics and receipts, and
+  bounded MRF management.
+- **Scanner, heal and quota** - read-only scanner checkpoint handoff (opt-in),
+  durable bucket scan progress, MRF absence-probe gauges, bounded decommission
+  and heal retries, and sharded quota admission.
+- **Features** - bucket engine framework with the `kv-cache` engine,
+  S3 Vectors and S3 Tables control-plane work, SSE-KMS Bucket Keys (opt-in),
+  optional FIPS SigV4 signing, and audit/notify/webhook refinements.
+- **Known limitations** - the upstream release notes report slightly lower
+  4 KiB GET/STAT throughput versus 1.0.7 in one comparison, higher peak
+  memory, and some remaining S3/HTTP/2 compatibility failures. Check bulk
+  delete results after timeouts and reconcile object versions.
+
+### Upgrade notes
+
+- Check that every storage pool uses the same drives-per-erasure-set width
+  before upgrading. Complete the upgrade on every node together; RustFS
+  forbids rolling restarts.
+- Disable the EC block-size hint and read-quantum write gates (and their fleet
+  confirmations) while a 1.0.7 node remains in the cluster. Bounded-frame and
+  hinted objects need a 1.1.0 reader; rewrite or export them before a rollback.
+- Leave the delete-log, scanner-handoff, SSE-KMS Bucket Key and msgpack-only
+  opt-ins disabled until their upstream preconditions and rollback steps have
+  been satisfied.
+
 ## 1.0.7 - 2026-11-26
 
 Upstream: [RustFS 1.0.7](https://github.com/rustfs/rustfs/releases/tag/1.0.7),

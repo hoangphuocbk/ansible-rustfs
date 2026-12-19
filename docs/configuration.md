@@ -8,7 +8,7 @@ See [defaults/main.yml](../defaults/main.yml) for the full list. Key variables:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `rustfs_version` | `1.0.7` | Release used to build the download URL. |
+| `rustfs_version` | `1.1.0` | Release used to build the download URL. |
 | `rustfs_artifact_name` | `rustfs-linux-x86_64-gnu-v<version>.zip` | Release artifact (swap for arm64/musl). |
 | `rustfs_download_url` | GitHub release zip | Binary archive URL (online deploys). |
 | `rustfs_verify_checksum` / `rustfs_checksums_url` | `true` / release `SHA256SUMS` | Verify the archive before unpacking. |
@@ -53,11 +53,38 @@ See [defaults/main.yml](../defaults/main.yml) for the full list. Key variables:
 | `rustfs_bind_interface` / `rustfs_bind_address` | `eth0` / derived | Cluster NIC and its IPv4 address; override the address for a VIP. |
 | `rustfs_configure_iptables` | `false` | Open API/console ports to cluster peers. |
 
-Advanced 1.0.4-1.0.7 opt-ins that this role does not model directly - audit
-denial rate limits, the notify/audit target queue byte budget, MRF lifecycle
-V2, internode HTTP/2 over TLS ALPN, and the 1.0.7 per-bucket scanner quanta -
-can be passed through `rustfs_env_extra`. See [CHANGELOG.md](CHANGELOG.md) for
-the details and preconditions.
+### RustFS 1.1.0 performance settings
+
+New in 1.1.0. The defaults marked **default on** are enabled by the role
+because they improve capacity refresh, erasure layout hints, PUT hashing or
+internode RPCs without needing a measured workload profile. Everything else
+keeps the upstream default; change it after measuring on your hardware.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `rustfs_capacity_use_mount_usage` | `true` (default on) | Read filesystem usage directly on dedicated drive mounts instead of walking directories. Requires one filesystem per `rustfs_datadirs` entry. |
+| `rustfs_ec_block_size_hint_enable` / `..._fleet_confirmed` | `true` / `true` (default on) | Allow the per-object `x-amz-meta-rustfs-ec-block-size-hint` metadata key (64 KiB-4 MiB blocks). Both gates must be true; set fleet confirmation false in a mixed-version cluster. |
+| `rustfs_ec_read_quantum_enable` / `..._fleet_confirmed` | `true` / `true` (default on) | Write bounded bitrot frames so small Range GETs read less data. Readers older than 1.1.0 cannot read written objects. |
+| `rustfs_object_etag_md5_offload_min_bytes` | `8388608` (default on) | Offload ETag MD5 to the blocking pool for bodies at least this large; `0` keeps every hash inline. |
+| `rustfs_internode_rpc_inline_data_binary` | `true` (default on) | Omit the JSON copy of inline `RenameData` payloads once the peer proves support. Disable behind an L7 proxy without connection affinity. |
+| `rustfs_erasure_shard_bytes` | `0` | Shard size for new objects; `0` keeps the 1 MiB block. Larger shards reduce stripes but raise per-GET memory and small-range TTFB. |
+| `rustfs_erasure_encode_auto_stream_mib_per_sec` / `..._buffer_ms` / `..._peak_streams` / `..._adaptive` | `null` / `null` / `null` / `false` | Automatic encode queue sizing. Provide all three positive profile inputs; adaptive mode requires a complete profile. |
+| `rustfs_bitrot_verify_offload_min_bytes` | `null` | Override the 2 MiB threshold for parallel off-thread bitrot verification. |
+| `rustfs_object_mmap_read_max_inflight_bytes` | `null` | Override the 256 MiB in-flight budget for buffered shard reads. |
+| `rustfs_object_stream_read_ahead_bytes` | `null` | Override the 16 MiB read-ahead for shard streams served to peers. |
+| `rustfs_delete_log_enable` | `false` | Group-committed delete log (Linux 5.8+). Drain before downgrading to a binary without delete-log support. |
+| `rustfs_fsync_workers_per_disk` | `null` | Fsync workers per disk (1-128); unset derives the count from the block-device queue (8-64). |
+| `rustfs_object_data_cache_fill_on_put` | `false` | Insert qualifying PUT bodies into the object data cache. Only effective with an object data cache mode enabled. |
+| `rustfs_scanner_read_only_handoff` | `false` | Preserve scanner checkpoints across verified read-only restarts. Enable only when every writer is 1.1.0+ and disable before rollback. |
+| `rustfs_sse_kms_bucket_keys_enable` | `false` | Permit SSE-KMS Bucket Key writes. Requires every reader and replication target to understand the new wrapping format. |
+| `rustfs_internode_rpc_msgpack_only` / `..._fleet_confirmed` / `..._peer_capability` | `false` / `false` / `false` | Staged msgpack-only internode RPC convergence. Enable only after the fallback/decode-error counters stay at zero for a full observation window. |
+| `rustfs_lockless_cache_buckets` | `""` | Comma-separated buckets served without distributed locks (gives up the locked-path guarantees). |
+
+Further upstream opt-ins that this role does not model directly - NIXL/cuObject
+S3-over-RDMA, object data cache modes and sizing, independent shard integrity,
+remote tier version state, MRF lifecycle V2, per-bucket scanner quanta and the
+fsync worker policy experiments - can be passed through `rustfs_env_extra`.
+See [CHANGELOG.md](CHANGELOG.md) for the details and preconditions.
 
 ### Kernel tuning applied
 

@@ -16,7 +16,7 @@ argument_specs:
       # --- installation / binary staging ---------------------------------
       rustfs_version:
         type: str
-        default: "1.0.7"
+        default: "1.1.0"
         description: RustFS release used to build the download URL.
       rustfs_download_url:
         type: str
@@ -382,6 +382,153 @@ argument_specs:
         type: int
         default: null
         description: Cap in seconds on the scanner recovery retry backoff.
+
+      # --- RustFS 1.1.0 performance settings -----------------------------
+      rustfs_capacity_use_mount_usage:
+        type: bool
+        default: true
+        description: >-
+          Use filesystem-reported used space on dedicated drive mounts instead
+          of walking directories (RUSTFS_CAPACITY_USE_MOUNT_USAGE).
+      rustfs_ec_block_size_hint_enable:
+        type: bool
+        default: true
+        description: >-
+          Enable the per-object erasure block-size hint
+          (RUSTFS_EC_BLOCK_SIZE_HINT_ENABLE).
+      rustfs_ec_block_size_hint_fleet_confirmed:
+        type: bool
+        default: true
+        description: >-
+          Confirm every node understands the persisted erasure block-size
+          geometry (RUSTFS_EC_BLOCK_SIZE_HINT_FLEET_CONFIRMED).
+      rustfs_ec_read_quantum_enable:
+        type: bool
+        default: true
+        description: >-
+          Write bounded bitrot frames for new objects
+          (RUSTFS_EC_READ_QUANTUM_ENABLE).
+      rustfs_ec_read_quantum_fleet_confirmed:
+        type: bool
+        default: true
+        description: >-
+          Confirm every reader and writer understands the read-quantum marker
+          (RUSTFS_EC_READ_QUANTUM_FLEET_CONFIRMED).
+      rustfs_erasure_shard_bytes:
+        type: int
+        default: 0
+        description: >-
+          Shard size in bytes for new objects; 0 keeps the 1 MiB erasure block
+          (RUSTFS_ERASURE_SHARD_BYTES).
+      rustfs_object_etag_md5_offload_min_bytes:
+        type: int
+        default: 8388608
+        description: >-
+          Minimum body size in bytes whose ETag MD5 is computed on a blocking
+          thread; 0 keeps hashing inline
+          (RUSTFS_OBJECT_ETAG_MD5_OFFLOAD_MIN_BYTES).
+      rustfs_erasure_encode_auto_stream_mib_per_sec:
+        type: int
+        default: null
+        description: >-
+          Sustainable logical MiB/s per encode stream for automatic queue
+          sizing (RUSTFS_ERASURE_ENCODE_AUTO_STREAM_MIB_PER_SEC).
+      rustfs_erasure_encode_auto_buffer_ms:
+        type: int
+        default: null
+        description: >-
+          Short producer stalls in milliseconds for automatic queue sizing
+          (RUSTFS_ERASURE_ENCODE_AUTO_BUFFER_MS).
+      rustfs_erasure_encode_auto_peak_streams:
+        type: int
+        default: null
+        description: >-
+          Peak simultaneous encode streams for automatic queue sizing
+          (RUSTFS_ERASURE_ENCODE_AUTO_PEAK_STREAMS).
+      rustfs_erasure_encode_auto_adaptive:
+        type: bool
+        default: false
+        description: >-
+          Refresh the automatic encode queue budget while writes are active
+          (RUSTFS_ERASURE_ENCODE_AUTO_ADAPTIVE).
+      rustfs_bitrot_verify_offload_min_bytes:
+        type: int
+        default: null
+        description: >-
+          Smallest bitrot frame verified on a blocking thread; 0 disables
+          off-thread verification (RUSTFS_BITROT_VERIFY_OFFLOAD_MIN_BYTES).
+      rustfs_object_mmap_read_max_inflight_bytes:
+        type: int
+        default: null
+        description: >-
+          Process-wide in-flight byte budget for buffered shard reads
+          (RUSTFS_OBJECT_MMAP_READ_MAX_INFLIGHT_BYTES).
+      rustfs_object_stream_read_ahead_bytes:
+        type: int
+        default: null
+        description: >-
+          Read-ahead in bytes for shard streams served to peers
+          (RUSTFS_OBJECT_STREAM_READ_AHEAD_BYTES).
+      rustfs_internode_rpc_inline_data_binary:
+        type: bool
+        default: true
+        description: >-
+          Omit the JSON copy of inline RenameData payloads when the peer proves
+          support (RUSTFS_INTERNODE_RPC_INLINE_DATA_BINARY).
+      rustfs_internode_rpc_msgpack_only:
+        type: bool
+        default: false
+        description: >-
+          Request msgpack-only internode RPC metadata encoding
+          (RUSTFS_INTERNODE_RPC_MSGPACK_ONLY).
+      rustfs_internode_rpc_msgpack_only_fleet_confirmed:
+        type: bool
+        default: false
+        description: >-
+          Confirm the whole fleet is ready for msgpack-only internode RPCs
+          (RUSTFS_INTERNODE_RPC_MSGPACK_ONLY_FLEET_CONFIRMED).
+      rustfs_internode_rpc_msgpack_peer_capability:
+        type: bool
+        default: false
+        description: >-
+          Gate msgpack-only internode RPCs on per-peer capability proof
+          (RUSTFS_INTERNODE_RPC_MSGPACK_PEER_CAPABILITY).
+      rustfs_delete_log_enable:
+        type: bool
+        default: false
+        description: >-
+          Enable the group-committed delete log (Linux 5.8+)
+          (RUSTFS_DELETE_LOG_ENABLE).
+      rustfs_fsync_workers_per_disk:
+        type: int
+        default: null
+        description: >-
+          Fsync workers per disk, 1-128; null derives the count from the
+          block-device queue (RUSTFS_FSYNC_WORKERS_PER_DISK).
+      rustfs_object_data_cache_fill_on_put:
+        type: bool
+        default: false
+        description: >-
+          Insert qualifying PUT bodies into the object data cache
+          (RUSTFS_OBJECT_DATA_CACHE_FILL_ON_PUT).
+      rustfs_scanner_read_only_handoff:
+        type: bool
+        default: false
+        description: >-
+          Preserve scanner checkpoints across verified read-only restarts
+          (RUSTFS_SCANNER_READ_ONLY_HANDOFF).
+      rustfs_sse_kms_bucket_keys_enable:
+        type: bool
+        default: false
+        description: >-
+          Permit SSE-KMS Bucket Key writes after every reader supports the
+          wrapping format (RUSTFS_SSE_KMS_BUCKET_KEYS_ENABLE).
+      rustfs_lockless_cache_buckets:
+        type: str
+        default: ""
+        description: >-
+          Comma-separated buckets served without distributed locks
+          (RUSTFS_LOCKLESS_CACHE_BUCKETS).
 
       # --- firewall -------------------------------------------------------
       rustfs_configure_iptables:

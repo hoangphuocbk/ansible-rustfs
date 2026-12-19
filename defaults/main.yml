@@ -11,11 +11,11 @@
 # Installation / binary staging
 # ----------------------------------------------------------------------------
 # RustFS is shipped as a single static binary inside a zip archive.
-# 1.0.x also publishes .deb and .rpm packages (gnu and musl, amd64/arm64) and
+# RustFS also publishes .deb and .rpm packages (gnu and musl, amd64/arm64) and
 # bundles the CLI in the Linux artifacts - this role still uses the zip.
 # This role fetches the glibc (gnu) build; override with "-musl-" for musl.
 # Since 1.0.2 the gnu artifacts pin a glibc 2.31 ABI floor.
-rustfs_version: "1.0.7"
+rustfs_version: "1.1.0"
 # Release artifact to fetch. Swap the arch/ABI part for arm64 (`aarch64`) or
 # for a musl build (`-musl-`) without touching the URL layout.
 rustfs_artifact_name: "rustfs-linux-x86_64-gnu-v{{ rustfs_version }}.zip"
@@ -219,7 +219,7 @@ rustfs_region: ""
 # internode TLS is used, while the plaintext transport this role configures
 # stays on HTTP/1.1. `http1` forces HTTP/1.1 everywhere. Set the same value on
 # every node and restart the cluster together.
-# https://github.com/rustfs/rustfs/blob/1.0.7/docs/operations/internode-http-transport.md
+# https://github.com/rustfs/rustfs/blob/1.1.0/docs/operations/internode-http-transport.md
 rustfs_internode_http_protocol: "auto"
 
 # ----------------------------------------------------------------------------
@@ -355,6 +355,112 @@ rustfs_scanner_disk_io_budget_bytes_per_sec: null
 # Cap, in seconds, on the automatic scanner recovery retry backoff.
 # Upstream default 600.
 rustfs_scanner_recovery_backoff_cap_seconds: null
+
+# ----------------------------------------------------------------------------
+# RustFS 1.1.0 performance settings
+# ----------------------------------------------------------------------------
+# The settings below were added (or newly exposed) in RustFS 1.1.0. The ones
+# enabled by default improve capacity refresh, erasure layout hints, PUT
+# hashing and internode RPCs without requiring an operator-supplied workload
+# profile. The opt-ins either change an on-disk format or need a fleet-wide
+# rollout; they stay at the upstream default so you can enable them
+# deliberately after measuring.
+
+# Use filesystem-reported used space on dedicated drive mounts instead of
+# walking every directory (RUSTFS_CAPACITY_USE_MOUNT_USAGE). The role expects
+# one filesystem per rustfs_datadirs entry, so the faster direct path applies.
+# Set to false when several data directories share a filesystem.
+rustfs_capacity_use_mount_usage: true
+
+# Per-object erasure block-size hint (RUSTFS_EC_BLOCK_SIZE_HINT_*). Lets a
+# client request 64 KiB-4 MiB blocks with the
+# x-amz-meta-rustfs-ec-block-size-hint metadata key. Both gates must be true
+# before a hint changes the persisted geometry. Every node managed by this role
+# runs rustfs_version, so the fleet confirmation is enabled by default; set it
+# false while mixed-version nodes remain in the cluster.
+rustfs_ec_block_size_hint_enable: true
+rustfs_ec_block_size_hint_fleet_confirmed: true
+
+# Bounded bitrot read quantum (RUSTFS_EC_READ_QUANTUM_*). New eligible writes
+# split shards into smaller authenticated frames so small Range GETs read less
+# data. Readers older than 1.1.0 cannot read objects written with the marker:
+# keep every node on 1.1.0+ (or stop writing bounded-frame objects) before any
+# downgrade.
+rustfs_ec_read_quantum_enable: true
+rustfs_ec_read_quantum_fleet_confirmed: true
+
+# Shard size for newly written objects, in bytes (RUSTFS_ERASURE_SHARD_BYTES).
+# 0 keeps the historical 1 MiB erasure block. A larger value such as 4194304
+# reduces the number of stripes per object but raises memory per in-flight GET
+# and the time to first byte of small ranges; measure it before enabling.
+rustfs_erasure_shard_bytes: 0
+
+# Offload ETag MD5 hashing to the blocking pool for bodies of at least this
+# many bytes (RUSTFS_OBJECT_ETAG_MD5_OFFLOAD_MIN_BYTES). 0 keeps every hash
+# inline. 8 MiB is the upstream example; hashing overlaps erasure encoding for
+# large PUTs. Size it against expected concurrent uploads because hashing
+# shares the blocking pool with disk I/O.
+rustfs_object_etag_md5_offload_min_bytes: 8388608
+
+# Automatic erasure encode queue profile (RUSTFS_ERASURE_ENCODE_AUTO_*).
+# Leave the three inputs null to keep the historical 32 MiB queue. Supply
+# positive values measured on your hardware to let RustFS derive the queue
+# from memory and workload. Adaptive mode refreshes the budget while writes are
+# active and requires a complete profile.
+rustfs_erasure_encode_auto_stream_mib_per_sec: null
+rustfs_erasure_encode_auto_buffer_ms: null
+rustfs_erasure_encode_auto_peak_streams: null
+rustfs_erasure_encode_auto_adaptive: false
+
+# Read-path budgets. null keeps the 1.1.0 upstream defaults: 2 MiB off-thread
+# bitrot verification, 256 MiB in-flight buffered shard reads and 16 MiB
+# stream read-ahead. Set an integer value to override.
+rustfs_bitrot_verify_offload_min_bytes: null
+rustfs_object_mmap_read_max_inflight_bytes: null
+rustfs_object_stream_read_ahead_bytes: null
+
+# Omit the JSON copy of inline RenameData payloads once the destination proves
+# support (RUSTFS_INTERNODE_RPC_INLINE_DATA_BINARY). Enabled by default: the
+# role connects peers directly, so one HTTP/2 connection stays on one peer
+# process. Disable behind an L7 proxy that can route streams from one
+# connection to different backends.
+rustfs_internode_rpc_inline_data_binary: true
+
+# Msgpack-only internode RPCs are a staged rollout: enable only after the
+# fallback/decode-error counters have stayed at zero for a full observation
+# window. These remain off by default.
+rustfs_internode_rpc_msgpack_only: false
+rustfs_internode_rpc_msgpack_only_fleet_confirmed: false
+rustfs_internode_rpc_msgpack_peer_capability: false
+
+# Delete-log group commit for recoverable deletes. Opt-in: it requires
+# Linux 5.8+ and adds per-drive state under .rustfs.sys/delete-log. Drain it by
+# restarting with the writer disabled before downgrading to a binary without
+# delete-log support; replay always runs, so disabling later is safe.
+rustfs_delete_log_enable: false
+
+# Fsync workers per disk (RUSTFS_FSYNC_WORKERS_PER_DISK, 1-128). null lets
+# RustFS derive the count from the block-device queue (8-64, fallback 8).
+rustfs_fsync_workers_per_disk: null
+
+# Object data cache fill-on-PUT. It only takes effect when an object data cache
+# mode is enabled; off by default because it keeps an extra in-memory copy of
+# each qualifying PUT body.
+rustfs_object_data_cache_fill_on_put: false
+
+# Preserve scanner checkpoints across verified read-only restarts
+# (RUSTFS_SCANNER_READ_ONLY_HANDOFF). Enable only when every possible writer
+# runs 1.1.0 or later and disable it before rolling back.
+rustfs_scanner_read_only_handoff: false
+
+# SSE-KMS Bucket Keys reduce per-object KMS calls but write a new ciphertext
+# wrapping format that older RustFS nodes and MinIO destinations cannot read.
+# Enable only after every reader and replication target supports it.
+rustfs_sse_kms_bucket_keys_enable: false
+
+# Comma-separated buckets that opt into the lockless cache path
+# (RUSTFS_LOCKLESS_CACHE_BUCKETS). Empty keeps every bucket on the locked path.
+rustfs_lockless_cache_buckets: ""
 
 # ----------------------------------------------------------------------------
 # Firewall (optional)
